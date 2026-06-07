@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Mega Tower Defense Campaign - Portrait Edition</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0b0f19">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: #0b0f19;
+            color: #f1f5f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            padding: 10px 0;
+            overflow-y: auto;
+        }
+        #ui {
+            margin-bottom: 8px;
+            font-size: 13px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+            padding: 0 8px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .stat-badge {
+            background: rgba(255,255,255,0.07);
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+        #gold { color: #ffd700; }
+        #lives { color: #ff4757; }
+        #stageLbl { color: #2ed573; }
+        #controlGroup { display: flex; gap: 4px; }
+        
+        #gameWrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 600px;
+            padding: 0 8px;
+        }
+        canvas {
+            border: 4px solid #2f3542;
+            border-radius: 8px;
+            box-shadow: 0 12px 28px rgba(0,0,0,0.7);
+            background: #111;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 6 / 8;
+            cursor: pointer;
+        }
+        
+        #techTreePanel {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            border: 2px solid #334155;
+            border-radius: 8px;
+            padding: 10px;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+        }
+        .tech-title {
+            grid-column: span 2;
+            font-size: 11px;
+            text-transform: uppercase;
+            text-align: center;
+            letter-spacing: 1px;
+            color: #9b5de5;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 4px;
+            font-weight: 900;
+        }
+        .tech-btn {
+            background: #1e293b;
+            border: 1px solid #475569;
+            color: #fff;
+            padding: 6px;
+            font-size: 11px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-align: left;
+            transition: 0.2s;
+            line-height: 1.3;
+        }
+        .tech-btn:hover { background: #334155; }
+        .tech-btn.unlocked { border-color: #2ed573; background: rgba(46, 213, 115, 0.15); }
+
+        #dashboard {
+            margin-top: 4px;
+            width: 100%;
+            max-width: 600px;
+            padding: 0 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .row { display: flex; justify-content: center; gap: 6px; width: 100%; min-height: 44px; }
+        .btn {
+            color: white;
+            border: none;
+            padding: 10px;
+            font-size: 12px;
+            font-weight: bold;
+            border-radius: 6px;
+            box-shadow: 0 4px rgba(0,0,0,0.4);
+            cursor: pointer;
+            flex: 1;
+            text-align: center;
+            transition: all 0.1s ease;
+            text-transform: uppercase;
+        }
+        .btn:active { transform: translateY(2px); box-shadow: 0 2px rgba(0,0,0,0.4); }
+        
+        .buy-btn { background: linear-gradient(135deg, #ff9f43, #ff7f50); }
+        .selected { background: linear-gradient(135deg, #2ed573, #26af5f) !important; box-shadow: 0 4px #1b7a42 !important; }
+        .spell-btn { background: linear-gradient(135deg, #9b5de5, #6c5ce7); }
+        .sell-btn { background: linear-gradient(135deg, #ff4757, #c0392b); }
+        .boss-btn { background: linear-gradient(135deg, #ff4757, #ee5253); animation: pulse 1.2s infinite; }
+        .util-btn { padding: 6px 10px; font-size: 11px; background: #57606f; box-shadow: none; }
+        
+        #contextTitle { font-size: 13px; color: #a4b0be; text-align: center; font-style: italic; min-height: 18px; }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); box-shadow: 0 0 10px rgba(255, 71, 87, 0.4); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="stat-badge">Stage: <span id="stageLbl">1-1</span> | Gold: $<span id="gold">450</span> | Lives: <span id="lives">10</span></div>
+        <div id="controlGroup">
+            <button id="hardResetBtn" class="btn util-btn">Reset</button>
+            <button id="restartBtn" class="btn util-btn">Restart</button>
+            <button id="pauseBtn" class="btn util-btn">Pause</button>
+        </div>
+    </div>
+    
+    <div id="gameWrapper">
+        <canvas id="gameCanvas" width="600" height="800"></canvas>
+        
+        <div id="techTreePanel">
+            <div class="tech-title">Matrix Tech Tree</div>
+            <button id="techRange" class="tech-btn">🔭 Global Range (+15%) <br>Cost: $150</button>
+            <button id="techInterest" class="tech-btn">📈 Compound Bank (+2%) <br>Cost: $200</button>
+            <button id="techCrit" class="tech-btn">⚡ Crit Protocols (15%)<br>Cost: $250</button>
+            <button id="techPen" class="tech-btn">🏹 Alloy Piercing (-5 Arm)<br>Cost: $300</button>
+        </div>
+    </div>
+
+    <div id="dashboard">
+        <div id="contextTitle">Sandbox Matrix Controls Overview</div>
+        <div class="row" id="row1"></div>
+        <div class="row" id="row2"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const stageLbl = document.getElementById('stageLbl');
+        const goldUI = document.getElementById('gold');
+        const livesUI = document.getElementById('lives');
+        const contextTitle = document.getElementById('contextTitle');
+        const row1 = document.getElementById('row1');
+        const row2 = document.getElementById('row2');
+        const pauseBtn = document.getElementById('pauseBtn');
+
+        let currentWorld = parseInt(localStorage.getItem('td_world_v3')) || 1;
+        let currentSubStage = parseInt(localStorage.getItem('td_substage_v3')) || 1; 
+        
+        let gold = 450;
+        let lives = 10;
+        let isPaused = false;
+        let blizzardTimer = 0;
+        let killBounty = 24;
+        let interestRate = 0.03;
+        let placingTower = false;
+        let selectedTower = null;
+
+        let upgrades = { rangeBoost: false, extraInterest: false, critEnabled: false, armorPen: false };
+
+        let paths = []; 
+        let buffTiles = [];
+        let enemies = [];
+        let towers = [];
+        let projectiles = [];
+        let floatingTexts = [];
+
+        const SEASONS = {
+            1: { name: 'Spring', bg: '#132918', path: '#384d3b', grid: 'rgba(46,213,115,0.04)' },
+            2: { name: 'Summer', bg: '#3a2b15', path: '#5c4929', grid: 'rgba(255,159,67,0.04)' },
+            3: { name: 'Autumn', bg: '#2b160a', path: '#4a2d1b', grid: 'rgba(238,82,83,0.04)' },
+            4: { name: 'Winter', bg: '#112233', path: '#2c3e50', grid: 'rgba(112,161,255,0.04)' }
+        };
+
+        function getSeasonConfig(worldNum) {
+            return SEASONS[((worldNum - 1) % 4) + 1];
+        }
+
+        function buildDynamicLayout(world, substage) {
+            paths = [];
+            paths.push([ {x:150, y:0}, {x:150, y:250}, {x:450, y:250}, {x:450, y:550}, {x:100, y:550}, {x:100, y:800} ]);
+            
+            if (substage >= 3) {
+                paths.push([ {x:450, y:0}, {x:450, y:150}, {x:250, y:150}, {x:250, y:420}, {x:500, y:420}, {x:500, y:800} ]);
+            }
+
+            buffTiles = [
+                { x: 300, y: 350, type: 'Range', color: '#00e5ff' },
+                { x: 200, y: 650, type: 'Speed', color: '#ffea00' }
+            ];
+        }
+
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x; this.y = y; this.text = text; this.color = color;
+                this.alpha = 1.0;
+            }
+            update() { this.y -= 1; this.alpha -= 0.03; }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color; ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(this.text, this.x, this.y); ctx.restore();
+            }
+        }
+
+        class Enemy {
+            constructor(type, hpMod, pathIdx) {
+                this.pathIdx = pathIdx;
+                this.assignedPath = paths[this.pathIdx] || paths[0];
+                this.x = this.assignedPath[0].x;
+                this.y = this.assignedPath[0].y;
+                this.type = type; this.nodeIdx = 0;
+                this.slowTimer = 0; this.burnTimer = 0;
+
+                if (type === 'Normal') {
+                    this.maxHealth = 130 * hpMod; this.baseSpeed = 2.2; this.radius = 13; this.color = '#ff4757'; this.armor = 5;
+                } else if (type === 'Elite') {
+                    this.maxHealth = 240 * hpMod; this.baseSpeed = 2.8; this.radius = 15; this.color = '#eccc68'; this.armor = 12;
+                } else if (type === 'Boss') {
+                    this.maxHealth = 3500 * hpMod; this.baseSpeed = 0.7; this.radius = 26; this.color = '#9b5de5'; this.armor = 30;
+                }
+                this.health = this.maxHealth; this.speed = this.baseSpeed;
+            }
+
+            update() {
+                if (blizzardTimer > 0) { this.speed = 0; return; }
+
+                if (this.slowTimer > 0) {
+                    this.slowTimer--;
+                    this.speed = this.baseSpeed * 0.4;
+                } else { this.speed = this.baseSpeed; }
+
+                if (this.burnTimer > 0) {
+                    this.burnTimer--;
+                    if (this.burnTimer % 20 === 0) this.health -= 12;
+                }
+
+                let target = this.assignedPath[this.nodeIdx + 1];
+                if (!target) return;
+
+                let dx = target.x - this.x, dy = target.y - this.y;
+                let d = Math.sqrt(dx*dx + dy*dy);
+
+                if (d < this.speed) {
+                    this.x = target.x; this.y = target.y; this.nodeIdx++;
+                    if (this.nodeIdx >= this.assignedPath.length - 1) {
+                        lives -= (this.type === 'Boss') ? 5 : 1;
+                        livesUI.innerText = Math.max(0, lives);
+                        this.health = 0;
+                    }
+                } else {
+                    this.x += (dx / d) * this.speed; this.y += (dy / d) * this.speed;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.fillStyle = this.slowTimer > 0 ? '#00a8ff' : this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+                
+                ctx.fillStyle = '#2f3542'; ctx.fillRect(this.x - 18, this.y - this.radius - 10, 36, 4);
+                ctx.fillStyle = '#2ed573'; ctx.fillRect(this.x - 18, this.y - this.radius - 10, Math.max(0, (this.health/this.maxHealth)*36), 4);
+                ctx.restore();
+            }
+        }
+
+        class Tower {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.level = 1; this.element = 'Normal';
+                this.cooldown = 0; this.angle = 0;
+                this.baseRange = 110; this.baseRate = 30; this.damage = 42;
+
+                let rMod = 1.0, sMod = 1.0;
+                for(let b of buffTiles) {
+                    if (Math.sqrt((b.x-x)**2 + (b.y-y)**2) < 35) {
+                        if (b.type === 'Range') rMod = 1.4;
+                        if (b.type === 'Speed') sMod = 0.6;
+                    }
+                }
+                this.range = this.baseRange * rMod;
+                this.fireRate = Math.round(this.baseRate * sMod);
+            }
+
+            update() {
+                if (this.cooldown > 0) this.cooldown--;
+                
+                let actualRange = this.range * (upgrades.rangeBoost ? 1.15 : 1.0);
+                let targets = [];
+
+                for(let e of enemies) {
+                    if(e.health <= 0) continue;
+                    if(Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) <= actualRange) targets.push(e);
+                }
+
+                if (targets.length === 0) return;
+                let target = targets[0]; 
+                this.angle = Math.atan2(target.y - this.y, target.x - this.x);
+
+                if (this.cooldown === 0) {
+                    projectiles.push(new Projectile(this.x, this.y, target, this.damage, this.element));
+                    this.cooldown = this.fireRate;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                if (selectedTower === this) {
+                    ctx.strokeStyle = '#9b5de5'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(this.x, this.y, this.range*(upgrades.rangeBoost?1.15:1.0), 0, Math.PI*2); ctx.stroke();
+                }
+                ctx.fillStyle = '#2f3542'; ctx.beginPath(); ctx.arc(this.x, this.y, 18, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = this.element==='Frost'?'#00a8ff':(this.element==='Fire'?'#ff4757':'#2ed573');
+                ctx.beginPath(); ctx.arc(this.x, this.y, 13, 0, Math.PI*2); ctx.fill();
+                
+                ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+                ctx.fillStyle = '#111'; ctx.fillRect(0, -4, 20, 8);
+                ctx.restore();
+            }
+        }
+
+        class Projectile {
+            constructor(x, y, target, damage, element) {
+                this.x = x; this.y = y; this.target = target;
+                this.damage = damage; this.element = element;
+                this.speed = 24; this.alive = true;
+            }
+            update() {
+                if (this.target.health <= 0) { this.alive = false; return; }
+                let dx = this.target.x - this.x, dy = this.target.y - this.y;
+                let d = Math.sqrt(dx*dx + dy*dy);
+                if (d < this.speed) {
+                    this.alive = false;
+
+                    let finalArmor = Math.max(0, this.target.armor - (upgrades.armorPen ? 5 : 0));
+                    let processingDmg = Math.max(6, this.damage - finalArmor);
+
+                    if (upgrades.critEnabled && Math.random() < 0.15) {
+                        processingDmg *= 2;
+                        floatingTexts.push(new FloatingText(this.target.x, this.target.y - 25, `CRIT ${processingDmg}`, '#ffea00'));
+                    } else {
+                        floatingTexts.push(new FloatingText(this.target.x, this.target.y - 12, `${processingDmg}`, '#fff'));
+                    }
+
+                    this.target.health -= processingDmg;
+                    if (this.element === 'Frost') this.target.slowTimer = 140;
+                    if (this.element === 'Fire') this.target.burnTimer = 140;
+
+                    if (this.target.health <= 0) { gold += killBounty; goldUI.innerText = gold; }
+                } else {
+                    this.x += (dx/d)*this.speed; this.y += (dy/d)*this.speed;
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(this.x, this.y, 4, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        let waveActive = false;
+        let waveSpawnTotal = 0;
+        let waveSpawnTimer = null;
+
+        function initStage() {
+            enemies.length = 0; projectiles.length = 0; towers.length = 0;
+            if(waveSpawnTimer) clearInterval(waveSpawnTimer);
+            waveActive = false; selectedTower = null; placingTower = false;
+            stageLbl.innerText = `${currentWorld}-${currentSubStage}`;
+            
+            buildDynamicLayout(currentWorld, currentSubStage);
+            goldUI.innerText = gold;
+            updateMenuUI();
+            syncTechTreeVisuals();
+        }
+
+        function startDefensiveWave() {
+            if (waveActive) return;
+            waveActive = true;
+            let hpMod = currentWorld * (1 + currentSubStage * 0.4);
+            waveSpawnTotal = 8 + currentSubStage * 2;
+
+            waveSpawnTimer = setInterval(() => {
+                if (isPaused) return;
+                if (waveSpawnTotal <= 0) { clearInterval(waveSpawnTimer); return; }
+                
+                let targetPathIdx = Math.floor(Math.random() * paths.length);
+
+                if (currentSubStage === 4 && waveSpawnTotal === 1) {
+                    enemies.push(new Enemy('Boss', hpMod, targetPathIdx));
+                } else {
+                    enemies.push(new Enemy(Math.random() > 0.65 ? 'Elite' : 'Normal', hpMod, targetPathIdx));
+                }
+                waveSpawnTotal--;
+            }, 700);
+        }
+
+        function verifyStageResolution() {
+            if (!waveActive || enemies.length > 0 || waveSpawnTotal > 0) return;
+            if(waveSpawnTimer) clearInterval(waveSpawnTimer);
+            
+            let finalInterest = interestRate + (upgrades.extraInterest ? 0.02 : 0);
+            gold += Math.floor(gold * finalInterest);
+
+            if (currentSubStage < 4) { currentSubStage++; } 
+            else { currentWorld++; currentSubStage = 1; }
+            
+            localStorage.setItem('td_world_v3', currentWorld);
+            localStorage.setItem('td_substage_v3', currentSubStage);
+            alert("Sector Cleared! Base Earnings & Dividends Disbursed.");
+            initStage();
+        }
+
+        function updateMenuUI() {
+            row1.innerHTML = '';
+            row2.innerHTML = '';
+            
+            if (selectedTower) {
+                contextTitle.innerText = `Interacting Matrix Node Configuration`;
+                
+                let upgBtn = document.createElement('button');
+                upgBtn.className = 'btn buy-btn';
+                upgBtn.innerText = `Upgrade ($${selectedTower.level * 15})`;
+                upgBtn.onclick = () => {
+                    let cost = selectedTower.level * 15;
+                    if (gold >= cost) { 
+                        gold -= cost; 
+                        selectedTower.level++; 
+                        selectedTower.damage += 20; 
+                        selectedTower.range += 10; 
+                        goldUI.innerText = gold; 
+                        updateMenuUI(); 
+                    }
+                };
+
+                let sellBtn = document.createElement('button');
+                sellBtn.className = 'btn sell-btn';
+                sellBtn.innerText = `Sell ($7)`;
+                sellBtn.onclick = () => {
+                    gold += 7; 
+                    goldUI.innerText = gold;
+                    let idx = towers.indexOf(selectedTower);
+                    if(idx > -1) towers.splice(idx, 1);
+                    selectedTower = null; 
+                    updateMenuUI();
+                };
+
+                let f1 = document.createElement('button');
+                f1.className = 'btn';
+                f1.style.background = '#ff4757';
+                f1.innerText = 'Flame Core';
+                f1.onclick = () => { selectedTower.element = 'Fire'; selectedTower.damage += 15; selectedTower = null; updateMenuUI(); };
+
+                let f2 = document.createElement('button');
+                f2.className = 'btn';
+                f2.style.background = '#00a8ff';
+                f2.innerText = 'Frost Core';
+                f2.onclick = () => { selectedTower.element = 'Frost'; selectedTower = null; updateMenuUI(); };
+
+                row1.appendChild(upgBtn);
+                row1.appendChild(sellBtn);
+                row2.appendChild(f1);
+                row2.appendChild(f2);
+            } else {
+                contextTitle.innerText = "Sandbox Matrix Controls Overview";
+                
+                let twBtn = document.createElement('button');
+                twBtn.className = 'btn buy-btn' + (placingTower ? ' selected' : '');
+                twBtn.innerText = `Deploy Tower ($10)`;
+                twBtn.onclick = () => { if(gold >= 10){ placingTower = !placingTower; updateMenuUI(); } };
+
+                let wvBtn = document.createElement('button');
+                wvBtn.className = 'btn boss-btn';
+                wvBtn.innerText = 'Engage Hostile Wave';
+                wvBtn.onclick = startDefensiveWave;
+
+                let metBtn = document.createElement('button');
+                metBtn.className = 'btn spell-btn';
+                metBtn.innerText = 'Cluster Bomb Stasis ($20)';
+                metBtn.onclick = () => { if(gold >= 20){ gold -= 20; goldUI.innerText = gold; blizzardTimer = 150; } };
+
+                row1.appendChild(twBtn);
+                row1.appendChild(wvBtn);
+                row2.appendChild(metBtn);
+            }
+        }
+
+        function syncTechTreeVisuals() {
+            document.getElementById('techRange').className = 'tech-btn ' + (upgrades.rangeBoost ? 'unlocked' : '');
+            document.getElementById('techInterest').className = 'tech-btn ' + (upgrades.extraInterest ? 'unlocked' : '');
+            document.getElementById('techCrit').className = 'tech-btn ' + (upgrades.critEnabled ? 'unlocked' : '');
+            document.getElementById('techPen').className = 'tech-btn ' + (upgrades.armorPen ? 'unlocked' : '');
+        }
+
+        document.getElementById('techRange').addEventListener('click', () => { if(!upgrades.rangeBoost && gold >= 150) { gold -= 150; upgrades.rangeBoost = true; goldUI.innerText = gold; syncTechTreeVisuals(); } });
+        document.getElementById('techInterest').addEventListener('click', () => { if(!upgrades.extraInterest && gold >= 200) { gold -= 200; upgrades.extraInterest = true; goldUI.innerText = gold; syncTechTreeVisuals(); } });
+        document.getElementById('techCrit').addEventListener('click', () => { if(!upgrades.critEnabled && gold >= 250) { gold -= 250; upgrades.critEnabled = true; goldUI.innerText = gold; syncTechTreeVisuals(); } });
+        document.getElementById('techPen').addEventListener('click', () => { if(!upgrades.armorPen && gold >= 300) { gold -= 300; upgrades.armorPen = true; goldUI.innerText = gold; syncTechTreeVisuals(); } });
+
+        // Combined Touch and Click Canvas Coordinates Handler
+        function handleInput(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (clientX - rect.left) * (canvas.width / rect.width);
+            const y = (clientY - rect.top) * (canvas.height / rect.height);
+
+            if (placingTower && gold >= 10) {
+                towers.push(new Tower(x, y)); gold -= 10; goldUI.innerText = gold; placingTower = false; updateMenuUI(); return;
+            }
+            let found = null;
+            for(let t of towers) { if(Math.sqrt((t.x-x)**2 + (t.y-y)**2) < 20) { found = t; break; } }
+            selectedTower = found; updateMenuUI();
+        }
+
+        canvas.addEventListener('mousedown', (e) => handleInput(e.clientX, e.clientY));
+        canvas.addEventListener('touchstart', (e) => {
+            if(e.touches.length > 0) handleInput(e.touches[0].clientX, e.touches[0].clientY);
+        });
+
+        pauseBtn.addEventListener('click', () => { isPaused = !isPaused; pauseBtn.innerText = isPaused ? "Resume" : "Pause"; });
+        document.getElementById('restartBtn').addEventListener('click', () => { if(confirm("Restart running sector scenario?")) initStage(); });
+        document.getElementById('hardResetBtn').addEventListener('click', () => { if(confirm("Wipe all local profiles?")) { localStorage.clear(); window.location.reload(); } });
+
+        function gameLoop() {
+            let config = getSeasonConfig(currentWorld);
+            if (!isPaused) {
+                if (blizzardTimer > 0) blizzardTimer--;
+                for(let t of towers) t.update();
+                for(let i=projectiles.length-1; i>=0; i--) { projectiles[i].update(); if(!projectiles[i].alive) projectiles.splice(i,1); }
+                for(let i=enemies.length-1; i>=0; i--) { enemies[i].update(); if(enemies[i].health<=0) enemies.splice(i,1); }
+                for(let i=floatingTexts.length-1; i>=0; i--) { floatingTexts[i].update(); if(floatingTexts[i].alpha<=0) floatingTexts.splice(i,1); }
+                verifyStageResolution();
+            }
+
+            ctx.fillStyle = config.bg; ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.strokeStyle = config.grid; ctx.lineWidth = 1;
+            for(let x=0; x<canvas.width; x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+            for(let y=0; y<canvas.height; y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+            for(let b of buffTiles) {
+                ctx.fillStyle = b.color; ctx.globalAlpha = 0.12; ctx.beginPath(); ctx.arc(b.x, b.y, 35, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1.0; ctx.strokeStyle = b.color; ctx.stroke();
+            }
+
+            ctx.strokeStyle = config.path; ctx.lineWidth = 34; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            for (let activePath of paths) {
+                ctx.beginPath(); ctx.moveTo(activePath[0].x, activePath[0].y);
+                for(let p of activePath) ctx.lineTo(p.x, p.y);
+                ctx.stroke();
+            }
+
+            for(let t of towers) t.draw();
+            for(let p of projectiles) p.draw();
+            for(let e of enemies) e.draw();
+            for(let f of floatingTexts) f.draw();
+
+            if (blizzardTimer > 0) { ctx.fillStyle = 'rgba(0,168,255,0.15)'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+
+            ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.font = 'bold 44px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(config.name.toUpperCase(), canvas.width/2, canvas.height/2 + 15);
+
+            if (lives > 0) requestAnimationFrame(gameLoop);
+            else {
+                ctx.fillStyle = 'rgba(10,15,30,0.95)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+                ctx.fillStyle = '#ff4757'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText('CRITICAL CORE FAILURE', canvas.width/2, canvas.height/2);
+            }
+        }
+
+        initStage();
+        gameLoop();
+
+        // Register PWA Service Worker for Offline Functionality
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('Service Worker Registered Successfully.', reg))
+                    .catch(err => console.log('Service Worker Registration Failed.', err));
+            });
+        }
+    </script>
+</body>
+</html>
